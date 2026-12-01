@@ -176,6 +176,12 @@ const receiverCases: ReceiverCase[] = [
     expected: rejectedSignature,
   },
   {
+    name: 'a re-serialized JSON string',
+    body: JSON.stringify(JSON.parse(EVENT_BODY), null, 2),
+    header: eventHeader,
+    expected: rejectedSignature,
+  },
+  {
     name: 'a changed timestamp',
     header: independentTimestampedHeader(EVENT_BODY, TIMESTAMP, String(NOW + 10)),
     expected: rejectedSignature,
@@ -187,6 +193,14 @@ const receiverCases: ReceiverCase[] = [
     expected: rejectedSignature,
   },
 ];
+
+const receiverTests = receiverCases.map(({
+  name, header, expected, body = EVENT_BODY, secret = SECRET, options = { nowSeconds: NOW },
+}) => ({
+  name: `${expected.verified ? 'accepts' : 'rejects'} ${name}`,
+  args: [body, header, secret, options] as const,
+  expected,
+}));
 
 const byteVectors = ['80', '81', 'efbfbd'];
 
@@ -264,10 +278,8 @@ describe.each([
   { name: 'verifyTimestamped', verify: verifyTimestamped },
   { name: 'verifyStripe', verify: verifyStripe },
 ])('$name — Timestamped webhook', ({ verify }) => {
-  it.each(receiverCases)('handles $name', ({
-    header, expected, body = EVENT_BODY, secret = SECRET, options = { nowSeconds: NOW },
-  }) => {
-    expect(verify(body, header, secret, options)).toBe(expected.verified);
+  it.each(receiverTests)('$name', ({ args, expected }) => {
+    expect(verify(...args)).toBe(expected.verified);
   });
 
   it.each(byteVectors)('verifies a Buffer signed as hex %s only against the same bytes', (signedHex) => {
@@ -304,10 +316,8 @@ describe.each([
 });
 
 describe('constructStripeEvent — Timestamped webhook', () => {
-  it.each(receiverCases)('handles $name', ({
-    header, expected, body = EVENT_BODY, secret = SECRET, options = { nowSeconds: NOW },
-  }) => {
-    const construct = () => constructStripeEvent(body, header, secret, options);
+  it.each(receiverTests)('$name', ({ args, expected }) => {
+    const construct = () => constructStripeEvent(...args);
     if ('event' in expected) {
       expect(construct()).toStrictEqual(expected.event);
     } else {
