@@ -164,6 +164,18 @@ const receiverCases: ReceiverCase[] = [
     expected: rejectedSignature,
   },
   {
+    name: 'a valid signature with a NaN toleranceSeconds',
+    header: eventHeader,
+    options: { nowSeconds: NOW, toleranceSeconds: NaN },
+    expected: rejectedSignature,
+  },
+  {
+    name: 'a valid signature with a NaN nowSeconds',
+    header: eventHeader,
+    options: { nowSeconds: NaN },
+    expected: rejectedSignature,
+  },
+  {
     name: 'exact UTF-8 JSON Buffer bytes',
     body: UTF8_BODY,
     header: utf8Header,

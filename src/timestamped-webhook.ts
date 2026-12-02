@@ -65,6 +65,9 @@ function assessTimestamped(
   }
   const { toleranceSeconds = 300 } = options;
   const nowSeconds = options.nowSeconds ?? Math.floor(Date.now() / 1000);
+  // Comparisons against NaN are always false, so the freshness check below
+  // would never reject. Fail closed instead.
+  if (Number.isNaN(toleranceSeconds) || Number.isNaN(nowSeconds)) return 'rejected';
 
   let timestamp: string | undefined;
   const candidates: string[] = [];
