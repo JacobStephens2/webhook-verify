@@ -34,72 +34,77 @@ describe('Raw body', () => {
     { name: 'an opaque Buffer', body: Buffer.from(opaqueBytes), bytes: opaqueBytes },
   ])('$name', ({ body, bytes }) => {
     const digest = createHmac('sha256', SECRET).update(bytes).digest('hex');
-    const header = `sha256=${digest}`;
+    const incorrectDigest = '0'.repeat(64);
 
     it('signs the exact bytes as SHA-256 hex by default', () => {
       expect(signBody(body, SECRET)).toBe(digest);
     });
 
-    it('accepts the expected signature and GitHub header', () => {
-      expect(verifyBody(body, digest, SECRET)).toBe(true);
-      expect(verifyGitHub(body, header, SECRET)).toBe(true);
-    });
+    describe.each([
+      { name: 'verifyBody', verify: verifyBody, signature: digest, incorrectSignature: incorrectDigest },
+      {
+        name: 'verifyGitHub',
+        verify: verifyGitHub,
+        signature: `sha256=${digest}`,
+        incorrectSignature: `sha256=${incorrectDigest}`,
+      },
+    ])('$name', ({ verify, signature, incorrectSignature }) => {
+      it('accepts the expected signature', () => {
+        expect(verify(body, signature, SECRET)).toBe(true);
+      });
 
-    it('rejects a changed body', () => {
-      const changedBody = typeof body === 'string'
-        ? body + ' '
-        : Buffer.concat([body, Buffer.from([0x20])]);
-      expect(verifyBody(changedBody, digest, SECRET)).toBe(false);
-      expect(verifyGitHub(changedBody, header, SECRET)).toBe(false);
-    });
+      it('rejects a changed body', () => {
+        const changedBody = typeof body === 'string'
+          ? body + ' '
+          : Buffer.concat([body, Buffer.from([0x20])]);
+        expect(verify(changedBody, signature, SECRET)).toBe(false);
+      });
 
-    it('rejects a wrong secret', () => {
-      expect(verifyBody(body, digest, 'other-secret')).toBe(false);
-      expect(verifyGitHub(body, header, 'other-secret')).toBe(false);
-    });
+      it('rejects a wrong secret', () => {
+        expect(verify(body, signature, 'other-secret')).toBe(false);
+      });
 
-    it('rejects an incorrect digest of the expected length', () => {
-      const incorrectDigest = '0'.repeat(64);
-      expect(verifyBody(body, incorrectDigest, SECRET)).toBe(false);
-      expect(verifyGitHub(body, `sha256=${incorrectDigest}`, SECRET)).toBe(false);
-    });
+      it('rejects an incorrect digest of the expected length', () => {
+        expect(verify(body, incorrectSignature, SECRET)).toBe(false);
+      });
 
-    it.each([undefined, null, ''])('rejects a missing signature or header %j', (missing) => {
-      expect(verifyBody(body, missing, SECRET)).toBe(false);
-      expect(verifyGitHub(body, missing, SECRET)).toBe(false);
+      it.each([undefined, null, ''])('rejects a missing signature %j', (missing) => {
+        expect(verify(body, missing, SECRET)).toBe(false);
+      });
     });
   });
 
   describe('generic options', () => {
     const { body, bytes } = settlement;
+    const algorithms: HmacAlgorithm[] = ['sha1', 'sha256', 'sha512'];
+    const encodings: SignatureEncoding[] = ['hex', 'base64'];
+    const explicitOptions = algorithms.flatMap((algorithm) => encodings.map((encoding) => ({
+      name: `explicit ${algorithm} and ${encoding}`,
+      options: { algorithm, encoding },
+      algorithm,
+      encoding,
+    })));
 
-    it.each<{ algorithm: HmacAlgorithm; encoding: SignatureEncoding }>([
-      { algorithm: 'sha1', encoding: 'hex' },
-      { algorithm: 'sha1', encoding: 'base64' },
-      { algorithm: 'sha256', encoding: 'hex' },
-      { algorithm: 'sha256', encoding: 'base64' },
-      { algorithm: 'sha512', encoding: 'hex' },
-      { algorithm: 'sha512', encoding: 'base64' },
-    ])('uses explicit $algorithm and $encoding options', ({ algorithm, encoding }) => {
-      const options = { algorithm, encoding };
-      const digest = createHmac(algorithm, SECRET).update(bytes).digest(encoding);
-      expect(signBody(body, SECRET, options)).toBe(digest);
-      expect(verifyBody(body, digest, SECRET, options)).toBe(true);
-    });
-
-    it.each<{
+    describe.each<{
       name: string;
       options: BodySignatureOptions;
       algorithm: HmacAlgorithm;
       encoding: SignatureEncoding;
     }>([
+      ...explicitOptions,
       { name: 'empty options', options: {}, algorithm: 'sha256', encoding: 'hex' },
-      { name: 'only an algorithm', options: { algorithm: 'sha512' }, algorithm: 'sha512', encoding: 'hex' },
-      { name: 'only an encoding', options: { encoding: 'base64' }, algorithm: 'sha256', encoding: 'base64' },
-    ])('uses the defaults with $name', ({ options, algorithm, encoding }) => {
+      { name: 'only sha512', options: { algorithm: 'sha512' }, algorithm: 'sha512', encoding: 'hex' },
+      { name: 'only base64', options: { encoding: 'base64' }, algorithm: 'sha256', encoding: 'base64' },
+    ])('$name', ({ options, algorithm, encoding }) => {
       const digest = createHmac(algorithm, SECRET).update(bytes).digest(encoding);
-      expect(signBody(body, SECRET, options)).toBe(digest);
-      expect(verifyBody(body, digest, SECRET, options)).toBe(true);
+
+      it(`signBody produces ${algorithm} ${encoding}`, () => {
+        expect(signBody(body, SECRET, options)).toBe(digest);
+      });
+
+      it(`verifyBody accepts ${algorithm} ${encoding}`, () => {
+        expect(verifyBody(body, digest, SECRET, options)).toBe(true);
+      });
     });
   });
 
