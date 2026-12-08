@@ -69,9 +69,9 @@ npm install github:JacobStephens2/webhook-verify
 
 ## Raw body (GitHub, your own services)
 
-The body you verify must be the unparsed request bytes. Body-parsing
-middleware that re-serializes JSON destroys the signing base - capture the
-raw body first.
+For the [Raw body](./GLOSSARY.md#raw-body) dialect, verify the unparsed request
+bytes. Body-parsing middleware that re-serializes JSON destroys the signing
+base - capture the raw body first.
 
 ```ts
 import { verifyGitHub } from '@stephenspage/webhook-verify';

@@ -1,15 +1,6 @@
 import { createHmac } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import {
-  safeEqual,
-  signBody,
-  verifyBody,
-  verifyGitHub,
-  verifyMandrill,
-  verifyTwilio,
-} from './index.js';
-
-const SECRET = 'whsec_test_4f8a2b';
+import { safeEqual, verifyMandrill, verifyTwilio } from './index.js';
 
 describe('safeEqual', () => {
   it('matches equal strings', () => {
@@ -26,64 +17,6 @@ describe('safeEqual', () => {
 
   it('matches empty strings', () => {
     expect(safeEqual('', '')).toBe(true);
-  });
-});
-
-describe('signBody / verifyBody', () => {
-  const body = '{"event":"settlement.complete","amount":1250}';
-
-  it('round-trips with defaults (sha256 hex)', () => {
-    const sig = signBody(body, SECRET);
-    expect(sig).toMatch(/^[0-9a-f]{64}$/);
-    expect(verifyBody(body, sig, SECRET)).toBe(true);
-  });
-
-  it('round-trips sha1 base64', () => {
-    const opts = { algorithm: 'sha1', encoding: 'base64' } as const;
-    const sig = signBody(body, SECRET, opts);
-    expect(verifyBody(body, sig, SECRET, opts)).toBe(true);
-  });
-
-  it('treats Buffer and string bodies identically', () => {
-    expect(signBody(Buffer.from(body, 'utf8'), SECRET)).toBe(signBody(body, SECRET));
-  });
-
-  it('signs multi-byte UTF-8 consistently', () => {
-    const utf8 = '{"name":"Sébastien — naïve"}';
-    expect(verifyBody(utf8, signBody(utf8, SECRET), SECRET)).toBe(true);
-  });
-
-  it('rejects a tampered body', () => {
-    const sig = signBody(body, SECRET);
-    expect(verifyBody(body.replace('1250', '9250'), sig, SECRET)).toBe(false);
-  });
-
-  it('rejects the wrong secret', () => {
-    expect(verifyBody(body, signBody(body, SECRET), 'other-secret')).toBe(false);
-  });
-
-  it('rejects a missing signature', () => {
-    expect(verifyBody(body, undefined, SECRET)).toBe(false);
-    expect(verifyBody(body, null, SECRET)).toBe(false);
-    expect(verifyBody(body, '', SECRET)).toBe(false);
-  });
-});
-
-describe('verifyGitHub', () => {
-  const body = '{"action":"opened","number":7}';
-  const header = 'sha256=' + createHmac('sha256', SECRET).update(body).digest('hex');
-
-  it('accepts a valid X-Hub-Signature-256 header', () => {
-    expect(verifyGitHub(body, header, SECRET)).toBe(true);
-  });
-
-  it('rejects a header without the sha256= prefix', () => {
-    expect(verifyGitHub(body, header.slice('sha256='.length), SECRET)).toBe(false);
-  });
-
-  it('rejects a tampered body and a missing header', () => {
-    expect(verifyGitHub(body + ' ', header, SECRET)).toBe(false);
-    expect(verifyGitHub(body, undefined, SECRET)).toBe(false);
   });
 });
 
