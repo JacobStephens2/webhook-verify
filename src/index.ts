@@ -73,7 +73,11 @@ export function verifyGitHub(
 /**
  * URL + sorted params verification: HMAC-SHA1/base64 over the exact public
  * URL followed by each own enumerable param's key and value in default
- * JavaScript lexicographic key order, without separators.
+ * JavaScript lexicographic key order, without separators. Returns `false`
+ * when any parameter value is not a string: a parsed form body can carry
+ * arrays or objects for a key even though the type promises strings, and
+ * coercing one into the signing base would let a value the provider never
+ * signed as a string verify - or throw during coercion.
  */
 function verifyUrlParams(
   url: string,
@@ -84,7 +88,9 @@ function verifyUrlParams(
   if (!header) return false;
   let data = url;
   for (const key of Object.keys(params).sort()) {
-    data += key + params[key];
+    const value: unknown = params[key];
+    if (typeof value !== 'string') return false;
+    data += key + value;
   }
   const expected = hmacDigest(data, secret, 'sha1', 'base64');
   return safeEqual(expected, header);

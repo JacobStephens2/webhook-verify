@@ -106,6 +106,88 @@ describe.each([
     expect(verify(url, { ...params, MessageStatus: 'failed' }, header, secret)).toBe(false);
   });
 
+  // Parsed form bodies (for example an extended urlencoded parser) can hand
+  // a verifier values that are not strings even though the type says
+  // `Record<string, string>`. Each header below is valid for the signing
+  // base the old coercive concatenation produced (`key + value`), so these
+  // fail only if the verifier still coerces instead of rejecting.
+  it.each<{
+    name: string;
+    value: unknown;
+    coerced: string;
+  }>([
+    { name: 'a number', value: 42, coerced: '42' },
+    { name: 'a boolean', value: true, coerced: 'true' },
+    { name: 'null', value: null, coerced: 'null' },
+    { name: 'undefined', value: undefined, coerced: 'undefined' },
+    { name: 'a bigint', value: 42n, coerced: '42' },
+    { name: 'a single-element array', value: ['delivered'], coerced: 'delivered' },
+    { name: 'a multi-element array', value: ['a', 'b'], coerced: 'a,b' },
+    { name: 'a plain object', value: {}, coerced: '[object Object]' },
+    {
+      name: 'an object with a custom toString',
+      value: { toString: () => 'delivered' },
+      coerced: 'delivered',
+    },
+    { name: 'a String object', value: new String('delivered'), coerced: 'delivered' },
+  ])('rejects $name parameter value even when the header matches its coercion', ({ value, coerced }) => {
+    const coercedHeader = createHmac('sha1', secret).update(url + 'value' + coerced).digest('base64');
+    const nonStringParams = { value } as unknown as Record<string, string>;
+    expect(verify(url, nonStringParams, coercedHeader, secret)).toBe(false);
+  });
+
+  it('rejects a non-string value alongside string values', () => {
+    const coercedBase = url + 'MessageSidSM1234MessageStatusdelivered';
+    const coercedHeader = createHmac('sha1', secret).update(coercedBase).digest('base64');
+    const mixedParams = {
+      MessageSid: 'SM1234',
+      MessageStatus: ['delivered'],
+    } as unknown as Record<string, string>;
+    expect(verify(url, mixedParams, coercedHeader, secret)).toBe(false);
+  });
+
+  it.each<{
+    name: string;
+    value: unknown;
+  }>([
+    { name: 'a symbol', value: Symbol('value') },
+    { name: 'a null-prototype object', value: Object.create(null) },
+    {
+      name: 'an object whose toString throws',
+      value: {
+        toString() { throw new Error('toString must not be called'); },
+        valueOf() { throw new Error('valueOf must not be called'); },
+      },
+    },
+  ])('rejects $name parameter value without throwing', ({ value }) => {
+    const nonStringParams = { value } as unknown as Record<string, string>;
+    expect(() => verify(url, nonStringParams, header, secret)).not.toThrow();
+    expect(verify(url, nonStringParams, header, secret)).toBe(false);
+  });
+
+  it('rejects a non-string value without coercing it', () => {
+    let coercions = 0;
+    const value = {
+      [Symbol.toPrimitive]() { coercions += 1; return 'delivered'; },
+      toString() { coercions += 1; return 'delivered'; },
+      valueOf() { coercions += 1; return 'delivered'; },
+    };
+    const coercedHeader = createHmac('sha1', secret).update(url + 'valuedelivered').digest('base64');
+    const nonStringParams = { value } as unknown as Record<string, string>;
+    expect(verify(url, nonStringParams, coercedHeader, secret)).toBe(false);
+    expect(coercions).toBe(0);
+  });
+
+  it('reads a non-string parameter value once before rejecting it', () => {
+    let reads = 0;
+    const accessorParams = {
+      get value() { reads += 1; return 42; },
+    } as unknown as Record<string, string>;
+    const coercedHeader = createHmac('sha1', secret).update(url + 'value42').digest('base64');
+    expect(verify(url, accessorParams, coercedHeader, secret)).toBe(false);
+    expect(reads).toBe(1);
+  });
+
   it('rejects the wrong secret', () => {
     expect(verify(url, params, header, 'wrong-secret')).toBe(false);
   });
