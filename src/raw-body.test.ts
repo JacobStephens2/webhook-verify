@@ -95,6 +95,18 @@ describe('Raw body', () => {
       { name: 'empty options', options: {}, algorithm: 'sha256', encoding: 'hex' },
       { name: 'only sha512', options: { algorithm: 'sha512' }, algorithm: 'sha512', encoding: 'hex' },
       { name: 'only base64', options: { encoding: 'base64' }, algorithm: 'sha256', encoding: 'base64' },
+      {
+        name: 'explicitly undefined algorithm with base64',
+        options: { algorithm: undefined, encoding: 'base64' },
+        algorithm: 'sha256',
+        encoding: 'base64',
+      },
+      {
+        name: 'sha512 with explicitly undefined encoding',
+        options: { algorithm: 'sha512', encoding: undefined },
+        algorithm: 'sha512',
+        encoding: 'hex',
+      },
     ])('$name', ({ options, algorithm, encoding }) => {
       const digest = createHmac(algorithm, SECRET).update(bytes).digest(encoding);
 
@@ -105,6 +117,46 @@ describe('Raw body', () => {
       it(`verifyBody accepts ${algorithm} ${encoding}`, () => {
         expect(verifyBody(body, digest, SECRET, options)).toBe(true);
       });
+    });
+
+    describe('verification option reads', () => {
+      const digest = createHmac('sha512', SECRET).update(bytes).digest('base64');
+
+      it.each([
+        { name: 'an undefined signature', signature: undefined, verified: false, expectedReads: [] },
+        { name: 'a null signature', signature: null, verified: false, expectedReads: [] },
+        { name: 'an empty signature', signature: '', verified: false, expectedReads: [] },
+        { name: 'a present signature', signature: digest, verified: true, expectedReads: ['algorithm', 'encoding'] },
+      ])('reads options in the expected order for $name', ({ signature, verified, expectedReads }) => {
+        const reads: string[] = [];
+        const options: BodySignatureOptions = {
+          get algorithm() {
+            reads.push('algorithm');
+            return 'sha512';
+          },
+          get encoding() {
+            reads.push('encoding');
+            return 'base64';
+          },
+        };
+
+        expect(verifyBody(body, signature, SECRET, options)).toBe(verified);
+        expect(reads).toEqual(expectedReads);
+      });
+    });
+  });
+
+  describe('GitHub digest format', () => {
+    const { body, bytes } = githubEvent;
+
+    it.each([
+      { algorithm: 'sha256', encoding: 'hex', verified: true },
+      { algorithm: 'sha1', encoding: 'hex', verified: false },
+      { algorithm: 'sha512', encoding: 'hex', verified: false },
+      { algorithm: 'sha256', encoding: 'base64', verified: false },
+    ] as const)('returns $verified for a $algorithm $encoding digest', ({ algorithm, encoding, verified }) => {
+      const digest = createHmac(algorithm, SECRET).update(bytes).digest(encoding);
+      expect(verifyGitHub(body, `sha256=${digest}`, SECRET)).toBe(verified);
     });
   });
 
