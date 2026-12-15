@@ -14,7 +14,7 @@ This states what webhook-verify protects, who can reach it, and which risks are 
 |---|---|---|
 | Jacob Stephens (sole maintainer) | Full. The only account with write access, the only release approver and the only deployer. | Commits, tags, workflow dispatch, repository settings |
 | thirdshift agents running as Jacob's account | Full, the same as the maintainer (unattended Harness sessions are trusted by design). | Pull requests reviewed by CI and the Security review |
-| Webhook senders, genuine or forged (anyone who can reach an integrating app's endpoint) | Untrusted | The raw body, signature header, URL and params passed to every `verify*` function and `constructStripeEvent` in `src/index.ts` and `src/timestamped-webhook.ts` |
+| Webhook senders, genuine or forged (anyone who can reach an integrating app's endpoint) | Untrusted | The raw body, signature header, URL and params passed to every `verify*` function and `constructStripeEvent` in `src/index.ts`, `src/raw-body.ts` and `src/timestamped-webhook.ts` |
 | The integrating application | Trusted to supply the secret, the raw request bytes, the public URL and the tolerance; see the accepted risks | Every exported function |
 | Other GitHub users | Untrusted | Issues and pull requests from forks, which run `.github/workflows/ci.yml` only; the release workflow never runs on a pull request |
 | Upstream GitHub-owned actions (`actions/*`, `github/*`) and the npm registry | Trusted platform. A compromise of these is out of scope except as defence in depth. | CI and release workflows |
