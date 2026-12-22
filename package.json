@@ -21,7 +21,8 @@
     "prepare": "npm run build",
     "build": "tsc",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "verify:package": "npm test -- --dir src && node scripts/verify-package.mjs"
   },
   "keywords": [
     "webhook",

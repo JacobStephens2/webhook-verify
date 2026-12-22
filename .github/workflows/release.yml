@@ -38,8 +38,7 @@ jobs:
         run: npm install -g npm@latest
 
       - run: npm ci
-      - run: npm test
-      - run: npm run build
+      - run: npm run verify:package
 
       - name: Publish to npm (OIDC, provenance)
         run: npm publish --provenance --access public
