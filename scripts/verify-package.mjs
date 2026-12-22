@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import {
-  copyFileSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync,
+  copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, sep } from 'node:path';
@@ -39,6 +39,31 @@ try {
     npm, 'install', '--offline', '--ignore-scripts', '--no-audit', '--no-fund',
     join(packDirectory, tarballs[0]),
   ], consumerDirectory);
+
+  // Bind the check to the tarball install. The fixture imports this exact
+  // name; without a consumer-local copy, resolution falls back to an
+  // ancestor node_modules and verifies a different package.
+  const installedPackage = join(
+    consumerDirectory, 'node_modules', '@stephenspage', 'webhook-verify', 'package.json',
+  );
+  if (!existsSync(installedPackage)) {
+    throw new Error('Expected @stephenspage/webhook-verify to be installed in the consumer');
+  }
+  // Resolution also falls back when only an entry file is missing, so each
+  // published entry point must exist in the consumer-local install.
+  const installedManifest = JSON.parse(readFileSync(installedPackage, 'utf8'));
+  const installedRoot = dirname(installedPackage);
+  const entryPoints = new Set([
+    installedManifest.exports?.['.']?.types,
+    installedManifest.exports?.['.']?.import,
+    installedManifest.types,
+    installedManifest.main,
+  ].filter((entry) => typeof entry === 'string'));
+  for (const entryPoint of entryPoints) {
+    if (!existsSync(join(installedRoot, entryPoint))) {
+      throw new Error(`Expected ${entryPoint} from the installed tarball in the consumer`);
+    }
+  }
 
   copyFileSync(join(repository, 'scripts', 'package-consumer.ts'), join(consumerDirectory, 'package-consumer.ts'));
   runNode([
