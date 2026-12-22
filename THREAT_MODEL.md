@@ -29,7 +29,7 @@ This states what webhook-verify protects, who can reach it, and which risks are 
 - **Stale and future timestamps are rejected.** `verifyTimestamped` rejects a `t` more than `toleranceSeconds` (default 300) from now in either direction, and fails closed when `toleranceSeconds` or `nowSeconds` is `NaN`.
 - **Params must be strings.** `verifyTwilio` and `verifyMandrill` return `false` if any param value is not a string, so a parsed array or object cannot be coerced into the signing base.
 - **Parsing happens after verification.** `constructStripeEvent` parses JSON only once the signature and timestamp pass, and throws `WebhookSignatureError` on invalid JSON.
-- **Publishing goes through one workflow.** Only `release.yml`, triggered by a `v*` tag or a dispatch by someone with write access, can publish, through npm Trusted Publishing bound to this repository and workflow with provenance. It runs `npm test` and `npm run build` before `npm publish`.
+- **Publishing goes through one workflow.** Only `release.yml`, triggered by a `v*` tag or a dispatch by someone with write access, can publish, through npm Trusted Publishing bound to this repository and workflow with provenance. Before `npm publish`, it runs `npm run verify:package`, the same command used by CI. The command runs the three dialect contract suites, then packs a fresh build and checks that a TypeScript NodeNext consumer can compile and run against the installed tarball.
 
 ## Accepted risks (rate low or informational)
 
