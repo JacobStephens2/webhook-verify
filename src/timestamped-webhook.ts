@@ -63,6 +63,10 @@ function assessTimestamped(
   ) {
     return 'missing';
   }
+  // An empty secret is a misconfiguration, not a key: anyone can compute
+  // the HMAC of an empty-key signature, so accepting it would verify
+  // forgeries. Fail closed.
+  if (!secret) return 'rejected';
   const { toleranceSeconds = 300 } = options;
   const nowSeconds = options.nowSeconds ?? Math.floor(Date.now() / 1000);
   // Comparisons against NaN are always false, so the freshness check below
@@ -98,8 +102,9 @@ function assessTimestamped(
 /**
  * Timestamped dialect, receiver side. Accepts multiple `v1` entries in one
  * header (sent during key rotation); any single match passes. Rejects a `t`
- * value that is not a canonical integer string, and timestamps outside the
- * tolerance window in either direction.
+ * value that is not a canonical integer string, timestamps outside the
+ * tolerance window in either direction, and any header when `secret` is
+ * empty.
  */
 export function verifyTimestamped(
   rawBody: string | Buffer,

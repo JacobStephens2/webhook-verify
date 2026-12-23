@@ -369,3 +369,67 @@ describe('constructStripeEvent — Timestamped webhook', () => {
     );
   });
 });
+
+describe('empty secret — Timestamped webhook', () => {
+  function headerSignedWith(secret: string, body: string | Buffer = EVENT_BODY): string {
+    const signingBase = Buffer.concat([
+      Buffer.from(`${TIMESTAMP}.`, 'utf8'),
+      typeof body === 'string' ? Buffer.from(body, 'utf8') : body,
+    ]);
+    const digest = createHmac('sha256', secret).update(signingBase).digest('hex');
+    return `t=${TIMESTAMP},v1=${digest}`;
+  }
+
+  const emptySecretHeader = headerSignedWith('');
+
+  it.each([
+    { name: 'verifyTimestamped', verify: verifyTimestamped },
+    { name: 'verifyStripe', verify: verifyStripe },
+  ])('$name rejects a header signed with the empty secret', ({ verify }) => {
+    expect(verify(EVENT_BODY, emptySecretHeader, '', { nowSeconds: NOW })).toBe(false);
+  });
+
+  it('constructStripeEvent rejects a header signed with the empty secret', () => {
+    expectStripeError(
+      () => constructStripeEvent(EVENT_BODY, emptySecretHeader, '', { nowSeconds: NOW }),
+      INVALID_SIGNATURE,
+    );
+  });
+
+  it.each([
+    { name: 'verifyTimestamped', verify: verifyTimestamped },
+    { name: 'verifyStripe', verify: verifyStripe },
+  ])('$name rejects every header when the secret is empty', ({ verify }) => {
+    expect(verify(EVENT_BODY, eventHeader, '', { nowSeconds: NOW })).toBe(false);
+    expect(verify(EVENT_BODY, signTimestamped(EVENT_BODY, '', NOW), '', { nowSeconds: NOW }))
+      .toBe(false);
+  });
+
+  it('constructStripeEvent rejects a validly signed header when the secret is empty', () => {
+    expectStripeError(
+      () => constructStripeEvent(EVENT_BODY, eventHeader, '', { nowSeconds: NOW }),
+      INVALID_SIGNATURE,
+    );
+  });
+
+  it.each([
+    { name: 'verifyTimestamped', verify: verifyTimestamped },
+    { name: 'verifyStripe', verify: verifyStripe },
+  ])('$name still verifies a whitespace-only secret', ({ verify }) => {
+    const header = headerSignedWith(' ');
+    expect(verify(EVENT_BODY, header, ' ', { nowSeconds: NOW })).toBe(true);
+  });
+
+  it('constructStripeEvent still verifies a whitespace-only secret', () => {
+    const header = headerSignedWith(' ');
+    expect(constructStripeEvent(EVENT_BODY, header, ' ', { nowSeconds: NOW }))
+      .toStrictEqual(acceptedEvent.event);
+  });
+
+  it('constructStripeEvent still reports a missing header when the secret is empty', () => {
+    expectStripeError(
+      () => constructStripeEvent(EVENT_BODY, undefined, '', { nowSeconds: NOW }),
+      'Missing Stripe-Signature header',
+    );
+  });
+});
