@@ -20,12 +20,13 @@ function independentTimestampedHeader(
   body: string | Buffer,
   signedTimestamp: string,
   presentedTimestamp = signedTimestamp,
+  secret: string = SECRET,
 ): string {
   const signingBase = Buffer.concat([
     Buffer.from(`${signedTimestamp}.`, 'utf8'),
     typeof body === 'string' ? Buffer.from(body, 'utf8') : body,
   ]);
-  const digest = createHmac('sha256', SECRET).update(signingBase).digest('hex');
+  const digest = createHmac('sha256', secret).update(signingBase).digest('hex');
   return `t=${presentedTimestamp},v1=${digest}`;
 }
 
@@ -204,6 +205,30 @@ const receiverCases: ReceiverCase[] = [
     secret: 'whsec_wrong',
     expected: rejectedSignature,
   },
+  {
+    name: 'a header signed with the empty secret when the secret is empty',
+    header: independentTimestampedHeader(EVENT_BODY, TIMESTAMP, TIMESTAMP, ''),
+    secret: '',
+    expected: rejectedSignature,
+  },
+  {
+    name: 'a header signed by signTimestamped with the empty secret when the secret is empty',
+    header: signTimestamped(EVENT_BODY, '', NOW),
+    secret: '',
+    expected: rejectedSignature,
+  },
+  {
+    name: 'a correctly signed header when the secret is empty',
+    header: eventHeader,
+    secret: '',
+    expected: rejectedSignature,
+  },
+  {
+    name: 'a header signed with a whitespace-only secret',
+    header: independentTimestampedHeader(EVENT_BODY, TIMESTAMP, TIMESTAMP, ' '),
+    secret: ' ',
+    expected: acceptedEvent,
+  },
 ];
 
 const receiverTests = receiverCases.map(({
@@ -370,62 +395,10 @@ describe('constructStripeEvent — Timestamped webhook', () => {
   });
 });
 
+// The empty-secret accept/reject cases live in receiverCases so every
+// receiver gets them. Only missing-header precedence needs a bespoke case,
+// because the table holds string headers only.
 describe('empty secret — Timestamped webhook', () => {
-  function headerSignedWith(secret: string, body: string | Buffer = EVENT_BODY): string {
-    const signingBase = Buffer.concat([
-      Buffer.from(`${TIMESTAMP}.`, 'utf8'),
-      typeof body === 'string' ? Buffer.from(body, 'utf8') : body,
-    ]);
-    const digest = createHmac('sha256', secret).update(signingBase).digest('hex');
-    return `t=${TIMESTAMP},v1=${digest}`;
-  }
-
-  const emptySecretHeader = headerSignedWith('');
-
-  it.each([
-    { name: 'verifyTimestamped', verify: verifyTimestamped },
-    { name: 'verifyStripe', verify: verifyStripe },
-  ])('$name rejects a header signed with the empty secret', ({ verify }) => {
-    expect(verify(EVENT_BODY, emptySecretHeader, '', { nowSeconds: NOW })).toBe(false);
-  });
-
-  it('constructStripeEvent rejects a header signed with the empty secret', () => {
-    expectStripeError(
-      () => constructStripeEvent(EVENT_BODY, emptySecretHeader, '', { nowSeconds: NOW }),
-      INVALID_SIGNATURE,
-    );
-  });
-
-  it.each([
-    { name: 'verifyTimestamped', verify: verifyTimestamped },
-    { name: 'verifyStripe', verify: verifyStripe },
-  ])('$name rejects every header when the secret is empty', ({ verify }) => {
-    expect(verify(EVENT_BODY, eventHeader, '', { nowSeconds: NOW })).toBe(false);
-    expect(verify(EVENT_BODY, signTimestamped(EVENT_BODY, '', NOW), '', { nowSeconds: NOW }))
-      .toBe(false);
-  });
-
-  it('constructStripeEvent rejects a validly signed header when the secret is empty', () => {
-    expectStripeError(
-      () => constructStripeEvent(EVENT_BODY, eventHeader, '', { nowSeconds: NOW }),
-      INVALID_SIGNATURE,
-    );
-  });
-
-  it.each([
-    { name: 'verifyTimestamped', verify: verifyTimestamped },
-    { name: 'verifyStripe', verify: verifyStripe },
-  ])('$name still verifies a whitespace-only secret', ({ verify }) => {
-    const header = headerSignedWith(' ');
-    expect(verify(EVENT_BODY, header, ' ', { nowSeconds: NOW })).toBe(true);
-  });
-
-  it('constructStripeEvent still verifies a whitespace-only secret', () => {
-    const header = headerSignedWith(' ');
-    expect(constructStripeEvent(EVENT_BODY, header, ' ', { nowSeconds: NOW }))
-      .toStrictEqual(acceptedEvent.event);
-  });
-
   it('constructStripeEvent still reports a missing header when the secret is empty', () => {
     expectStripeError(
       () => constructStripeEvent(EVENT_BODY, undefined, '', { nowSeconds: NOW }),
