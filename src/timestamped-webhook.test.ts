@@ -20,12 +20,13 @@ function independentTimestampedHeader(
   body: string | Buffer,
   signedTimestamp: string,
   presentedTimestamp = signedTimestamp,
+  secret: string = SECRET,
 ): string {
   const signingBase = Buffer.concat([
     Buffer.from(`${signedTimestamp}.`, 'utf8'),
     typeof body === 'string' ? Buffer.from(body, 'utf8') : body,
   ]);
-  const digest = createHmac('sha256', SECRET).update(signingBase).digest('hex');
+  const digest = createHmac('sha256', secret).update(signingBase).digest('hex');
   return `t=${presentedTimestamp},v1=${digest}`;
 }
 
@@ -204,6 +205,30 @@ const receiverCases: ReceiverCase[] = [
     secret: 'whsec_wrong',
     expected: rejectedSignature,
   },
+  {
+    name: 'a header signed with the empty secret when the secret is empty',
+    header: independentTimestampedHeader(EVENT_BODY, TIMESTAMP, TIMESTAMP, ''),
+    secret: '',
+    expected: rejectedSignature,
+  },
+  {
+    name: 'a header signed by signTimestamped with the empty secret when the secret is empty',
+    header: signTimestamped(EVENT_BODY, '', NOW),
+    secret: '',
+    expected: rejectedSignature,
+  },
+  {
+    name: 'a correctly signed header when the secret is empty',
+    header: eventHeader,
+    secret: '',
+    expected: rejectedSignature,
+  },
+  {
+    name: 'a header signed with a whitespace-only secret',
+    header: independentTimestampedHeader(EVENT_BODY, TIMESTAMP, TIMESTAMP, ' '),
+    secret: ' ',
+    expected: acceptedEvent,
+  },
 ];
 
 const receiverTests = receiverCases.map(({
@@ -366,6 +391,18 @@ describe('constructStripeEvent — Timestamped webhook', () => {
     expectStripeError(
       () => constructStripeEvent(body, header, SECRET, options),
       'Webhook body is not valid JSON',
+    );
+  });
+});
+
+// The empty-secret accept/reject cases live in receiverCases so every
+// receiver gets them. Only missing-header precedence needs a bespoke case,
+// because the table holds string headers only.
+describe('empty secret — Timestamped webhook', () => {
+  it('constructStripeEvent still reports a missing header when the secret is empty', () => {
+    expectStripeError(
+      () => constructStripeEvent(EVENT_BODY, undefined, '', { nowSeconds: NOW }),
+      'Missing Stripe-Signature header',
     );
   });
 });
