@@ -172,4 +172,56 @@ describe('Raw body', () => {
       expect(verifyGitHub(body, header, SECRET)).toBe(false);
     });
   });
+
+  describe('empty secret', () => {
+    const { body, bytes } = settlement;
+    const digestFor = (secret: string) =>
+      createHmac('sha256', secret).update(bytes).digest('hex');
+
+    describe.each([
+      { name: 'verifyBody', verify: verifyBody, format: (digest: string) => digest },
+      {
+        name: 'verifyGitHub',
+        verify: verifyGitHub,
+        format: (digest: string) => `sha256=${digest}`,
+      },
+    ])('$name', ({ verify, format }) => {
+      it('rejects a signature signed with the empty secret when the secret is empty', () => {
+        expect(verify(body, format(digestFor('')), '')).toBe(false);
+      });
+
+      it('rejects a correctly signed signature when the secret is empty', () => {
+        expect(verify(body, format(digestFor(SECRET)), '')).toBe(false);
+      });
+
+      it('accepts a signature signed with a whitespace-only secret', () => {
+        expect(verify(body, format(digestFor(' ')), ' ')).toBe(true);
+      });
+    });
+
+    it('verifyBody rejects a signature signed by signBody with the empty secret when the secret is empty', () => {
+      expect(verifyBody(body, signBody(body, ''), '')).toBe(false);
+    });
+
+    it('verifyGitHub rejects a signature signed by signBody with the empty secret when the secret is empty', () => {
+      expect(verifyGitHub(body, `sha256=${signBody(body, '')}`, '')).toBe(false);
+    });
+
+    it('verifyBody rejects an empty secret before reading options', () => {
+      const reads: string[] = [];
+      const options: BodySignatureOptions = {
+        get algorithm() {
+          reads.push('algorithm');
+          return 'sha256';
+        },
+        get encoding() {
+          reads.push('encoding');
+          return 'hex';
+        },
+      };
+
+      expect(verifyBody(body, digestFor(''), '', options)).toBe(false);
+      expect(reads).toEqual([]);
+    });
+  });
 });

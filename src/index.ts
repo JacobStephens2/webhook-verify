@@ -35,6 +35,10 @@ function verifyUrlParams(
   secret: string,
 ): boolean {
   if (!header) return false;
+  // An empty secret is a misconfiguration, not a key: anyone can compute
+  // the HMAC of an empty-key signature, so accepting it would verify
+  // forgeries. Fail closed.
+  if (!secret) return false;
   let data = url;
   for (const key of Object.keys(params).sort()) {
     const value: unknown = params[key];
@@ -49,7 +53,7 @@ function verifyUrlParams(
  * Twilio's `X-Twilio-Signature`: base64 HMAC-SHA1 over the URL + sorted
  * params base, keyed with the account's auth token. `url` must be the
  * public URL Twilio called, query string included — not what your app
- * sees behind a proxy.
+ * sees behind a proxy. Returns `false` when `authToken` is empty.
  */
 export function verifyTwilio(
   url: string,
@@ -63,7 +67,8 @@ export function verifyTwilio(
 /**
  * Mandrill's `X-Mandrill-Signature`: same construction as Twilio's, keyed
  * with the webhook key from the Mandrill webhook settings page. The signed
- * URL is the webhook URL exactly as configured in Mandrill.
+ * URL is the webhook URL exactly as configured in Mandrill. Returns `false`
+ * when `webhookKey` is empty.
  */
 export function verifyMandrill(
   url: string,
