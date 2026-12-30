@@ -27,6 +27,10 @@ function matchesRawBodyDigest(
   options: BodySignatureOptions,
 ): boolean {
   if (!signature) return false;
+  // An empty secret is a misconfiguration, not a key: anyone can compute
+  // the HMAC of an empty-key signature, so accepting it would verify
+  // forgeries. Fail closed.
+  if (!secret) return false;
   return safeEqual(rawBodyDigest(rawBody, secret, options), signature);
 }
 
@@ -45,6 +49,7 @@ export function signBody(
 /**
  * Raw-body dialect, receiver side. `rawBody` must be the unparsed request
  * bytes — verifying a re-serialized parse is the classic way this fails.
+ * Returns `false` when `secret` is empty.
  */
 export function verifyBody(
   rawBody: string | Buffer,
@@ -57,7 +62,8 @@ export function verifyBody(
 
 /**
  * GitHub's `X-Hub-Signature-256` header: `sha256=` + hex HMAC-SHA256 of the
- * raw body, keyed with the webhook secret.
+ * raw body, keyed with the webhook secret. Returns `false` when `secret`
+ * is empty.
  */
 export function verifyGitHub(
   rawBody: string | Buffer,

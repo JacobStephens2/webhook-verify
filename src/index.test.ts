@@ -212,9 +212,31 @@ describe.each([
     expect(verify(url, unreadableParams, missingHeader, secret)).toBe(false);
   });
 
-  it.each(['', ' secret with whitespace\n', 'clé🔑'])('uses the entire secret %j', (secret) => {
+  it.each([' secret with whitespace\n', 'clé🔑'])('uses the entire secret %j', (secret) => {
     const expectedHeader = createHmac('sha1', secret).update(signingBase).digest('base64');
     expect(verify(url, params, expectedHeader, secret)).toBe(true);
+  });
+
+  it('rejects a header signed with the empty secret when the secret is empty', () => {
+    const emptyHeader = createHmac('sha1', '').update(signingBase).digest('base64');
+    expect(verify(url, params, emptyHeader, '')).toBe(false);
+  });
+
+  it('rejects a correctly signed header when the secret is empty', () => {
+    expect(verify(url, params, header, '')).toBe(false);
+  });
+
+  it('accepts a header signed with a whitespace-only secret', () => {
+    const whitespaceHeader = createHmac('sha1', ' ').update(signingBase).digest('base64');
+    expect(verify(url, params, whitespaceHeader, ' ')).toBe(true);
+  });
+
+  it('rejects an empty secret before reading params', () => {
+    const unreadableParams = new Proxy({}, {
+      ownKeys() { throw new Error('Params must not be enumerated'); },
+      get() { throw new Error('Params must not be read'); },
+    });
+    expect(verify(url, unreadableParams, header, '')).toBe(false);
   });
 
   it('uses only own enumerable string keys without mutating params', () => {

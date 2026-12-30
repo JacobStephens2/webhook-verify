@@ -199,10 +199,11 @@ verifyMandrill(
 | `safeEqual(a, b)` | Constant-time string compare |
 
 Every verifier returns a boolean and treats a missing or malformed header as
-`false` - nothing throws on attacker-controlled input. The timestamped
-verifiers (`verifyTimestamped`, `verifyStripe`, and `constructStripeEvent`)
-also fail closed on an empty secret: the boolean forms return `false` for
-every header, and `constructStripeEvent` throws `WebhookSignatureError`.
+`false` - nothing throws on attacker-controlled input. Every verifier also
+fails closed on an empty secret: the boolean forms (`verifyBody`,
+`verifyGitHub`, `verifyTimestamped`, `verifyStripe`, `verifyTwilio`, and
+`verifyMandrill`) return `false` for every header, and
+`constructStripeEvent` throws `WebhookSignatureError`.
 
 ## Security notes (read these)
 
@@ -216,9 +217,8 @@ every header, and `constructStripeEvent` throws `WebhookSignatureError`.
 - **Fail closed.** An unset secret in your config should reject requests, not
   skip verification. The dangerous failure mode is the receiver that silently
   stops checking. An empty-string secret is not a key anyone needs to steal -
-  anyone can compute its HMAC - so the timestamped verifiers reject every
-  request when the secret is empty instead of verifying signatures made with
-  it.
+  anyone can compute its HMAC - so every verifier rejects every request when
+  the secret is empty instead of verifying signatures made with it.
 - **A valid signature authenticates the sender, nothing more.** It doesn't
   authorize the payload's contents, dedupe retries, or replace TLS.
 
